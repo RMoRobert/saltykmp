@@ -1,23 +1,28 @@
 [versions]
-playwright = "1.64.0" # 1.57 swapped Chromium for Chrome for Testing; nothing removed since 1.52 is used
+playwright = "1.65.1" # 1.57 swapped Chromium for Chrome for Testing; nothing removed since 1.52 is used
 # here (no Page#accessibility, no _react/_vue/:light selectors, no devtools option). 1.63 annotated the
 # Java API with JSpecify, so Kotlin now sees a nullable type wherever a value can be absent -- in
 # ReactUiSmokeTest that was `boundingBox()` (null when not visible) and `waitForSelector()`. 1.64's one
 # breaking change (elements inside a hidden iframe count as hidden) does not apply: the tests use no iframes.
-agp = "9.1.1" # The ceiling is the IDEs, not the build. IntelliJ IDEA 2026.2.x's Android plugin knows AGP 9.1
-# (it accepts any 9.1.x and refuses 9.2+ at sync with "Latest supported version is AGP 9.1.0"), and Android
-# Studio Panda 4 knows 9.2. 9.1.1 is also the first AGP that supports compileSdk 37 and is the floor Compose
-# 1.12 asks for (minAndroidGradlePluginVersion=9.1.0), and it sits inside KGP 2.4.20's certified 8.5.2-9.3.1.
-# Move up when the IntelliJ Android plugin's Marketplace notes claim "support for Android Gradle Plugin 9.2/9.3".
+# 1.65's: actions now wait for an `inert` element to become usable, and text the browser does not render no
+# longer counts toward accessible names (both could touch Fluent dialogs; ReactUiSmokeTest passes on 1.65.1);
+# cookie matching follows RFC 6265 and proxy credentials go only to the proxy (no cookie or proxy API used here).
+agp = "9.2.1" # Needs IntelliJ IDEA 2026.3 or later. 2026.2.x's Android plugin knows AGP 9.1 at most and refuses
+# 9.2+ at sync ("Latest supported version is AGP 9.1.0"); 2026.3's carries the updates from Android Studio Quail 2,
+# which Google lists as AGP 7.1-9.3, and Android Studio Panda 4 knows 9.2. So the ceiling is now Compose: every
+# line through 1.13.0-beta02 tests AGP 9.1.1 and 9.2.0 (compose.tests.agp.versions in gradle-plugins/
+# gradle.properties), hence 9.2.x and not 9.3. KGP 2.4.21 certifies 8.5.2-9.3.1. 9.2 needs Gradle >= 9.4.1 and
+# supports up to API 37.0. Its one notable change is in R8 (wildcard -keepattributes no longer keep
+# runtime-invisible annotations), and R8 is off in :androidApp. Move to 9.3 once Compose tests it.
 #
 # AGP 9 no longer lets com.android.application/library share a module with kotlin-multiplatform, which is why
 # the Android entry point lives in :androidApp and :composeApp/:shared use com.android.kotlin.multiplatform.library.
 #
 # The Gradle wrapper (gradle/wrapper/gradle-wrapper.properties, which can't hold a comment that survives
-# `gradlew wrapper`) is 9.5.1, chosen to sit inside what the rest of the stack tests: AGP 9.1.1 needs >= 9.3.1,
-# Compose 1.12's plugin tests 9.3.1 and 9.5.0 (with AGP 9.1.1 and 9.2.0), Hot Reload 1.2.0 tests 9.5.1, and
-# KGP 2.4.20 certifies up to 9.7.0. NOT 9.7+: IntelliJ 2026.2 switches to its "resilient model fetch" for
-# Gradle >= 9.7 (registry gradle.use.resilient.model.fetch) and then reports every optional model a project
+# `gradlew wrapper`) is 9.5.1, chosen to sit inside what the rest of the stack tests: AGP 9.2.1 needs >= 9.4.1,
+# Compose's plugin (1.12 and 1.13) tests 9.3.1 and 9.5.0 (with AGP 9.1.1 and 9.2.0), Hot Reload 1.3.0 tests 8.7
+# through 9.8.0, and KGP 2.4.20 certifies up to 9.7.0. NOT 9.7+: IntelliJ 2026.2 switches to its "resilient model
+# fetch" for Gradle >= 9.7 (registry gradle.use.resilient.model.fetch) and then reports every optional model a project
 # does not provide -- CocoaPods, Hot Reload, SQLDelight -- as a failure, so every sync ends "failed" (seen
 # 2026-09-24 on 9.7.1; the build itself was fine). Move on once a sync against 9.7+ comes back clean.
 android-compileSdk = "36" # 37 builds on AGP 9.1.1, but only the Compose 1.12 line needs it (see composeMultiplatform),
@@ -33,7 +38,8 @@ androidx-lifecycle = "2.10.0" # 2.11.0 moves with Compose 1.12 (see composeMulti
 # compileSdk 37 and AGP 9.1.0. Just try the bump and read what checkDebugAarMetadata says.
 androidx-testExt = "1.3.0"
 androidx-test-runner = "1.7.0"
-composeHotReload = "1.2.0"
+composeHotReload = "1.3.0" # 1.3.0's CI matrix (.teamcity/testDimensions.json): Kotlin up to 2.4.21 (the default),
+# Compose 1.10.3, 1.11.1 and 1.12.1, and Gradle 8.7, 8.14.5 and 9.8.0.
 composeMultiplatform = "1.11.1" # 1.11 is what native iOS text input needs (see NativeTextInput.kt), and 1.11
 # in turn needed Kotlin 2.4: 1.11.x ICEd the Kotlin/Native 2.3.21 backend (AutoboxingTransformer, MetalRedrawer.ios.kt).
 #
@@ -47,11 +53,15 @@ composeMultiplatform = "1.11.1" # 1.11 is what native iOS text input needs (see 
 # It is a race, so one clean run proves nothing. 1.11's sendKeyEvent calls recomposer.performScheduledEffects()
 # instead and never reaches flush() on a key press; 1.11.1 + Kotlin 2.4.21 survived four fresh launches of the
 # same typing.
-# Upstream: CMP-10674 (flush() is not re-entrancy-safe; also reported from production on 1.12.0). On 2026-10-17 it
-# was still "Submitted" with no target version. FlushCoroutineDispatcher.skiko.kt is byte-identical from v1.12.1
-# through v1.13.0-alpha02, and sendKeyEvent still ends in performTrampolineDispatch() in 1.13.0-alpha02. 1.12.2's
-# one iOS text-input fix (CMP-10848: updateView() only while focused) does not touch this path. Retry once flush()
-# changes or the issue is fixed.
+# Upstream: CMP-10674 (flush() is not re-entrancy-safe; also reported from production on 1.12.0 and 1.12.2). It
+# lists 1.11.1 as affected too, through IME marked text re-entering flush() -- a rarer path than 1.12's
+# every-key-press one, which is what this hold avoids. On 2026-11-10 JetBrains decided flush() itself stays as it
+# is and the fix goes into the platform calls that re-enter it; on 2026-11-21 the issue was in "Code review" with
+# its target moved from 1.13.0-rc01 to 1.14.0-alpha01, so 1.13.0 is not expected to carry it either.
+# FlushCoroutineDispatcher.skiko.kt is byte-identical from v1.12.1 through v1.13.0-rc01, and sendKeyEvent still
+# ends in performTrampolineDispatch() in 1.13.0-beta02. 1.12.2's one iOS text-input fix (CMP-10848: updateView()
+# only while focused) does not touch this path. Stable releases only: retry on the first stable release that
+# lists CMP-10674 as fixed (1.14.0 if the target holds).
 # These move with it: compileSdk -> 37, material3 -> 1.12.0-alpha03, androidx-lifecycle -> 2.11.0, navigationevent
 # -> 1.1.0 and filekit -> 0.16.0. The only source change 1.12 needed was ChefScreen's
 # rememberModalBottomSheetState(skipPartiallyExpanded = false) -> rememberBottomSheetState(initialValue =
@@ -64,39 +74,50 @@ kotlin = "2.4.21" # KGP 2.4.20-2.4.21 certify Gradle 7.6.3-9.7.0 and AGP 8.5.2-9
 # is what once pinned filekit and Compose.
 # 2.4.20 also makes `when` compile to invokedynamic by default on a JVM 21 target, i.e. the server.
 kotlinx-coroutines = "1.11.0" # keep in sync with coroutinesVersion below
-ktor = "3.6.1"
-logback = "1.6.6" # 1.5.25/1.5.33/1.5.34/1.5.37 fixed class-instantiation + object-injection advisories
+ktor = "3.6.2" # Ktor's own dependencies (Netty, SLF4J, typesafe-config) stay at the versions Ktor ships: no
+# netty-bom pin since 3.6.2, whose Netty 4.2.20 is past the 4.2.18 that pin raised 3.6.1's 4.2.17 to. 4.2.20's
+# Linux native libraries were built needing glibc 2.33 (undone in 4.2.21). The fat jar carries no epoll one (Ktor
+# depends on the classes-only artifact, so Linux runs NIO), only quiche's for HTTP/3, which this server never
+# serves; and the eclipse-temurin:25-jre image is Ubuntu 24.04 with glibc 2.39 anyway.
+logback = "1.6.8" # 1.5.25/1.5.33/1.5.34/1.5.37 fixed class-instantiation + object-injection advisories
 # (1.5.37 dropped Janino conditionals outright). 1.6.0 only removed long-deprecated API and moved to SLF4J
 # 2.0.18; server/src/main/resources/logback.xml is a plain ConsoleAppender + pattern encoder, so none of it applies.
 # 1.6.4 fixed races in OutputStreamAppender (ConsoleAppender's base); 1.6.5's CVE-2026-19880 fix is in
 # MDCBasedDiscriminator (SiftingAppender), which this config does not use. 1.6.6's security fix is in socket-receiver
 # deserialization, also unused here; its rolling, syslog, MDC-order and ${} changes do not touch this config either.
+# 1.6.7 (propertiesConfigurator scanning, new Kryo modules) and 1.6.8 (JsonEncoder output, a KryoDecoder loop) carry
+# no security fixes and touch nothing this config uses; both still ask for SLF4J 2.0.19.
 material3 = "1.11.0-alpha07" # JetBrains Compose material3; keep on the same minor line as composeMultiplatform
 # (the last stable JetBrains material3 was 1.9.0; every line since has shipped as alphas alongside Compose).
 coroutinesVersion = "1.11.0" # keep in sync with kotlinx-coroutines above
 dateTimeVersion = "0.8.0-0.6.x-compat" # the compat build (0.8.0's API plus the old kotlinx.datetime.Instant/Clock),
-# because that is what every target runs anyway: Ktor 3.6 (ktor-openapi-schema) and Exposed 1.5 (exposed-core) are
-# built against the compat line, and Gradle ranks "0.8.0-0.6.x-compat" above "0.8.0", so a plain 0.8.0 here lost
-# every conflict. Declaring the version that actually runs keeps IntelliJ from seeing two: with plain 0.8.0 its
-# model of :server held a compile-only 0.7.1-compat (from exposed-core) plus a runtime 0.8.0 (from :shared), kept
-# the compile-only one, and launched ApplicationKt with no kotlinx-datetime at all -- NoClassDefFoundError:
-# kotlinx/datetime/LocalDateTime out of Exposed's datetime columns (2026-09-24). Back to plain once Ktor and
-# Exposed stop depending on the compat artifact (check `dependencyInsight --dependency kotlinx-datetime`).
+# because that is what the server runs anyway: Exposed 1.6 (exposed-core) is built against the compat line
+# (0.7.1-0.6.x-compat), and Gradle ranks "0.8.0-0.6.x-compat" above "0.8.0", so a plain 0.8.0 here lost every
+# conflict. Ktor 3.6.0-3.6.1 pulled the compat build in too (ktor-openapi-schema, KTOR-9930); 3.6.2 asks for
+# 0.6.2. Declaring the version that actually runs keeps IntelliJ from seeing two: with plain 0.8.0 its model of
+# :server held a compile-only 0.7.1-compat (from exposed-core) plus a runtime 0.8.0 (from :shared), kept the
+# compile-only one, and launched ApplicationKt with no kotlinx-datetime at all -- NoClassDefFoundError:
+# kotlinx/datetime/LocalDateTime out of Exposed's datetime columns (2026-09-24). Back to plain once Exposed stops
+# depending on the compat artifact (check `dependencyInsight --dependency kotlinx-datetime` on :server).
 koin = "4.2.2"
 sqlDelight = "2.4.1"
-exposed = "1.6.0"
+exposed = "1.6.1"
 hikari = "7.1.0" # 7.x is still Java 11 bytecode, so the server's JVM 21 target is unaffected. The one
 # behaviour change between 6.2.1 and here is 6.3.2 retiring the getUsername()/getPassword() override on
 # HikariDataSource -- DatabaseFactory configures a HikariConfig instead, so it never relied on that.
-postgres = "42.7.14" # JDBC driver. 42.7.5+ is what fixes the metadata check for the RULE privilege, dropped in server 18.
+postgres = "42.7.15" # JDBC driver. 42.7.5+ is what fixes the metadata check for the RULE privilege, dropped in server 18.
 # 42.7.14 fixes CVE-2026-107315: 42.7.4-42.7.13 padded a value shorter than its declared length with bytes left
-# over from earlier statements on the connection, instead of zeros.
+# over from earlier statements on the connection, instead of zeros. 42.7.15 fixes CVE-2026-134841 through -134848
+# (SQL injection through its literal/escape parsing and simple query mode, protocol and TLS hardening). Its one
+# behaviour change that could bite: an `ssl=` URL property other than true/false/empty now refuses to connect;
+# set sslmode instead. The repo's URLs set neither.
 h2 = "2.5.252" # same on-disk format as 2.4.240 in both directions (checked 2026-09-24 against a scratch
 # file), so an existing salty-db/ dev database opens without the export/import that 2.1 -> 2.2 needed.
 bcrypt = "0.10.2"
-filekit = "0.15.0" # NOT 0.16.x: built against Compose 1.12, lifecycle 2.11 and compileSdk 37, so it moves with
-# composeMultiplatform (see there). Its fixes (iOS camera/PHPicker, Linux portal dialogs) touch nothing this app
-# calls. 0.14.x needed Kotlin 2.4. 0.14.2 dropped iosX64, which this project does not target -- only iosArm64 and iosSimulatorArm64.
+filekit = "0.15.0" # NOT 0.16+: 0.16.0 is built against Compose 1.12.0, lifecycle 2.11 and compileSdk 37, and
+# 0.17.x against Compose 1.12.2, so it moves with composeMultiplatform (see there). Its fixes (iOS camera/PHPicker,
+# Linux portal dialogs) touch nothing this app calls. 0.14.x needed Kotlin 2.4. 0.14.2 dropped iosX64, which this
+# project does not target -- only iosArm64 and iosSimulatorArm64.
 #
 # This is also what retired the Skiko pin that used to sit at the top of composeApp/build.gradle.kts.
 # filekit 0.13 dragged Skiko's *classes* above the *native runtime* Compose 1.10 shipped, so every Skiko
@@ -112,11 +133,6 @@ filekit = "0.15.0" # NOT 0.16.x: built against Compose 1.12, lifecycle 2.11 and 
 navigationevent = "1.0.1" # NavigationBackHandler, which replaced Compose's deprecated BackHandler. Keep it on the
 # line that matches composeMultiplatform: 1.0.x for Compose 1.11 (whose ui-backhandler rides on the 1.0 core), and
 # for 1.12+ the version its release notes list under "Navigation Event" (1.1.0 for 1.12).
-netty = "4.2.18.Final" # Raises the Netty that Ktor's Netty engine brings (3.6.1 ships 4.2.17) for 4.2.18's
-# security fixes (HTTP/1.1, HTTP/2 and compression codecs). Drop this once Ktor's own netty version reaches it --
-# `dependencyInsight --dependency io.netty:netty-codec-http` on :server shows which one wins.
-# Deliberately not moved to 4.2.19 (2026-10-16), although that release also fixes HTTP codec advisories: apart
-# from this existing pin, Ktor's dependencies stay at the versions Ktor ships.
 jna = "5.19.1" # desktop only: Windows Credential Manager bindings (SecretStore.jvm.kt)
 
 [libraries]
@@ -173,7 +189,6 @@ ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "kto
 ktor-serialization-kotlinx-json = { module = "io.ktor:ktor-serialization-kotlinx-json", version.ref = "ktor" }
 ktor-client-cio = { module = "io.ktor:ktor-client-cio", version.ref = "ktor" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
-netty-bom = { module = "io.netty:netty-bom", version.ref = "netty" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 sqldelight-coroutines = { module = "app.cash.sqldelight:coroutines-extensions", version.ref = "sqlDelight" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }

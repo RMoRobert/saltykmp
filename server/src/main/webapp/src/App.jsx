@@ -65,12 +65,16 @@ const useStyles = makeStyles({
      
      The rail column is `auto` because the NavDrawer knows its own width and is simply absent when
      closed; the row is minmax(0, 1fr) so the panes can size below their content and scroll inside
-     themselves. */
+     themselves.
+
+     Divided by --salty-zoom because CSS zoom scales viewport units too: under the large display
+     size (display.js) a bare 100dvh is 1.25 windows tall, and the bottom of every pane falls off
+     the screen. Unset, the divisor is 1 and this is plain 100dvh. */
   root: {
     display: "grid",
     gridTemplateColumns: "auto var(--list) 1fr",
     gridTemplateRows: "minmax(0, 1fr)",
-    height: "100dvh",
+    height: "calc(100dvh / var(--salty-zoom, 1))",
     overflow: "hidden",
     backgroundColor: tokens.colorNeutralBackground2,
     color: tokens.colorNeutralForeground1,

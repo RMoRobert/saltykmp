@@ -36,6 +36,7 @@ server/src/main/webapp/
   src/theme.js                    Salty's brand ramp, and why it is not simply Salty's blue
   src/model.js                    ids, wire timestamps, ingredient scaling, sorting, display rules
   src/hooks.js                    addressable dialogs, the wake lock, the unload guard, storage, media queries
+  src/display.js                  ?display=large: a per-browser zoom for screens read from across a room
   src/App.jsx                     shell, data loading, panes, the three-column layout
   src/components/ConfirmDialog.jsx     the app's confirm() and prompt(), as one Fluent dialog
   src/components/NavRail.jsx           the library, as a Fluent NavDrawer; Manage classifiers/Settings/account at the foot
@@ -68,6 +69,7 @@ name, so it never has to be regenerated, and the server sends no far-future `Cac
 | `/app` | The app. Recipes, shopping lists, classifiers, settings, users. |
 | `/app#/recipe/<id>` | A recipe, open for reading. Bookmarkable, linkable, and what a row's "Open in new tab" points at. |
 | `/app#/recipe/<id>/edit` | The same recipe, in the editor. |
+| `/app?display=large` | Turns on the large display size for this browser, remembered from then on; `?display=normal` (or any other value) turns it off. The parameter is taken out of the address bar once read. See [Large display](#large-display-echo-show-and-the-like). |
 | `/app#/…` | The open dialog: `#/library`, `#/import`, `#/preferences`, `#/account`, `#/users`. Reload-safe and Back-closes — and closing it any other way pops the entry Back would have, so the button never has to be pressed twice to leave. |
 | `/editor` | 301 to `/app`. It was this page's address while it was an experiment. |
 
@@ -290,6 +292,35 @@ Four things about it are deliberate.
 
 Only the recipe list has this. The shopping-lists index has no thumbnails and one line already, so
 there is nothing to make denser.
+
+## Large display (Echo Show and the like)
+
+Open **`/app?display=large`** once on a device read from across a room — the Echo Show in the
+kitchen is the one it was made for — and that browser shows the whole app at 125% from then on.
+**`?display=normal`**, or any other value, turns it back off. It is stored in `localStorage` under
+`salty.displaySize`, so it is per browser like everything in Settings, and the parameter is removed
+from the address bar as soon as it has been read. Signing in drops it (the login page always sends
+you to a bare `/app`), so on a signed-out device sign in first and then open the link.
+
+- **A flag, not detection.** Silk says `Silk/` in its user agent, but so do Fire tablets and Fire
+  TV; Amazon's device codes change; `(pointer: coarse)` matches every phone and iPad; and each new
+  browser (Apple's HomeView) would want its own rule. Being told once is the only version that is
+  never wrong.
+- **CSS `zoom` on `<html>`, not Fluent's tokens.** Fluent v9's font sizes are fixed pixels, which is
+  why a browser's own text-size setting barely reaches this app, and scaling the tokens would grow
+  the text while control heights, icons and hit targets stayed put. Zoom scales all of it, like the
+  browser's own zoom. It is on `<html>` rather than `#root` because Fluent portals its dialogs,
+  menus and popovers into `<body>`. Menus still land under their buttons: Fluent's positioning
+  copes with zoom.
+- **Zoom scales viewport units too.** The app grid is `100dvh`, which under 1.25 zoom came out a
+  quarter taller than the window, putting the end of every pane — the last of a recipe — below the
+  screen where scrolling could not reach it. `display.js` publishes the factor as `--salty-zoom` and
+  the grid divides by it (`App.jsx`, `root`). Anything new sized in `vh`/`dvh` needs the same.
+- **Only `large` exists.** Anything unrecognised means normal, so a future `compact` is one more
+  entry in `ZOOM`, and an older build reading a newer value falls back rather than breaking.
+
+Verified in Chromium at 1280×800 (an Echo Show 8's screen): the panes, the list's `⋯` menu, a
+recipe, and chef mode scrolled to its last line. Not yet tried on Silk itself.
 
 ## What a load actually transfers
 

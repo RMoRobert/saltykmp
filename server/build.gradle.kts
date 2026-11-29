@@ -284,7 +284,6 @@ dependencies {
     implementation(libs.ktor.serverCompression)
     implementation(libs.ktor.serverConditionalHeaders)
     implementation(libs.ktor.serverCachingHeaders)
-    implementation(platform(libs.netty.bom))
 
     // Persistence
     implementation(libs.exposed.core)
