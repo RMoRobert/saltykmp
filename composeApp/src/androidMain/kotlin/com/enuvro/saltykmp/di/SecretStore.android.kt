@@ -54,7 +54,7 @@ private class AndroidKeystoreSecretStore private constructor(
             clear(key)
             return
         }
-        runCatching {
+        val _ = runCatching {
             val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
             val sealed = cipher.iv + cipher.doFinal(value.encodeToByteArray())
             store.putString(entry(key), MARKER + Base64.encodeToString(sealed, Base64.NO_WRAP))

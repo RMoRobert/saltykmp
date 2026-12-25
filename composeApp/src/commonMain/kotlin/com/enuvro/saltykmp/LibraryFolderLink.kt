@@ -326,7 +326,9 @@ class LibraryFolderLink(
         try {
             runCatching { block(root) }.getOrElse { fail("folder I/O (securityScopeGranted=$accessed)", it) }
         } finally {
-            if (accessed) runCatching { root.stopAccessingSecurityScopedResource() }
+            if (accessed) {
+                val _ = runCatching { root.stopAccessingSecurityScopedResource() }
+            }
         }
     }
 

@@ -36,7 +36,7 @@ server/src/main/webapp/
   src/theme.js                    Salty's brand ramp, and why it is not simply Salty's blue
   src/model.js                    ids, wire timestamps, ingredient scaling, sorting, display rules
   src/hooks.js                    addressable dialogs, the wake lock, the unload guard, storage, media queries
-  src/display.js                  ?display=large: a per-browser zoom for screens read from across a room
+  src/display.js                  display size (auto/normal/large): a per-browser zoom for screens read from across a room
   src/App.jsx                     shell, data loading, panes, the three-column layout
   src/components/ConfirmDialog.jsx     the app's confirm() and prompt(), as one Fluent dialog
   src/components/NavRail.jsx           the library, as a Fluent NavDrawer; Manage classifiers/Settings/account at the foot
@@ -69,7 +69,7 @@ name, so it never has to be regenerated, and the server sends no far-future `Cac
 | `/app` | The app. Recipes, shopping lists, classifiers, settings, users. |
 | `/app#/recipe/<id>` | A recipe, open for reading. Bookmarkable, linkable, and what a row's "Open in new tab" points at. |
 | `/app#/recipe/<id>/edit` | The same recipe, in the editor. |
-| `/app?display=large` | Turns on the large display size for this browser, remembered from then on; `?display=normal` (or any other value) turns it off. The parameter is taken out of the address bar once read. See [Large display](#large-display-echo-show-and-the-like). |
+| `/app?display=large` | Sets this browser's display size, as Settings → Display size does: `large`, `normal` or `auto`; any other value means normal. The parameter is taken out of the address bar once read. See [Large display](#large-display-echo-show-and-the-like). |
 | `/app#/…` | The open dialog: `#/library`, `#/import`, `#/preferences`, `#/account`, `#/users`. Reload-safe and Back-closes — and closing it any other way pops the entry Back would have, so the button never has to be pressed twice to leave. |
 | `/editor` | 301 to `/app`. It was this page's address while it was an experiment. |
 
@@ -295,17 +295,23 @@ there is nothing to make denser.
 
 ## Large display (Echo Show and the like)
 
-Open **`/app?display=large`** once on a device read from across a room — the Echo Show in the
-kitchen is the one it was made for — and that browser shows the whole app at 125% from then on.
-**`?display=normal`**, or any other value, turns it back off. It is stored in `localStorage` under
-`salty.displaySize`, so it is per browser like everything in Settings, and the parameter is removed
-from the address bar as soon as it has been read. Signing in drops it (the login page always sends
-you to a bare `/app`), so on a signed-out device sign in first and then open the link.
+**Settings → Display size** offers Automatic (the default), Normal and Large. Large shows the whole
+app at 125% — text, controls, icons, menus and dialogs alike — for a screen read from across a
+room. It applies as it is chosen, so the Settings dialog itself grows and the choice can be judged on
+the spot. It is stored in `localStorage` under `salty.displaySize`, per browser like everything in
+Settings.
 
-- **A flag, not detection.** Silk says `Silk/` in its user agent, but so do Fire tablets and Fire
-  TV; Amazon's device codes change; `(pointer: coarse)` matches every phone and iPad; and each new
-  browser (Apple's HomeView) would want its own rule. Being told once is the only version that is
-  never wrong.
+**Automatic** is Large on an Echo Show and Normal everywhere else, and Settings says which it chose
+on this device. The same choice can be made from a link, **`/app?display=large`** (or `normal`, or
+`auto`; anything else means normal), handy for setting a device up without its URL bar; the
+parameter is removed from the address bar once read. Signing in drops it (the login page always
+sends you to a bare `/app`), so on a signed-out device sign in first.
+
+- **What Automatic detects, and why so little.** Only an Echo Show: `Silk/` in the user agent with
+  neither a Fire tablet model code (`KF…`) nor a Fire TV one (`AFT…`). Screen size and pixel density
+  can't tell an Echo Show 8 (1280×800, about 1x) from a small laptop, and `(pointer: coarse)` matches
+  every phone and iPad. A Fire tablet set to "request desktop site" drops its model code and reads as
+  an Echo; anything auto gets wrong, Apple's HomeView included, is one choice in Settings.
 - **CSS `zoom` on `<html>`, not Fluent's tokens.** Fluent v9's font sizes are fixed pixels, which is
   why a browser's own text-size setting barely reaches this app, and scaling the tokens would grow
   the text while control heights, icons and hit targets stayed put. Zoom scales all of it, like the
@@ -315,12 +321,23 @@ you to a bare `/app`), so on a signed-out device sign in first and then open the
 - **Zoom scales viewport units too.** The app grid is `100dvh`, which under 1.25 zoom came out a
   quarter taller than the window, putting the end of every pane — the last of a recipe — below the
   screen where scrolling could not reach it. `display.js` publishes the factor as `--salty-zoom` and
-  the grid divides by it (`App.jsx`, `root`). Anything new sized in `vh`/`dvh` needs the same.
-- **Only `large` exists.** Anything unrecognised means normal, so a future `compact` is one more
-  entry in `ZOOM`, and an older build reading a newer value falls back rather than breaking.
+  the grid divides by it (`App.jsx`, `root`). Fluent's dialogs cap their height at `100dvh` as
+  well, so a tall one like Settings ran off the top and bottom of the screen, taking its title and
+  close button with it. `display.js` adds a stylesheet that divides those caps the same way, and it
+  only applies while a zoom is on. Anything new sized in `vh`/`dvh` needs the same.
+- **Chef mode's scale control goes up a size too.** Zoom keeps everything in proportion, but chef
+  mode enlarges the recipe text and not the − / scale / + control beside it, so on a large display
+  it alone stayed fiddly. There, and only there, it switches to Fluent's `large` size with 24px icons.
+  `useDisplaySize()` in `display.js` gives the size in effect (auto resolved) and re-renders when
+  Settings changes it; use it for any other control that needs the same, rather than reading
+  `<html data-display>`.
+- **A future `compact`** is one more entry in `ZOOM` and one more radio in Settings; a value an older
+  build doesn't know falls back to normal rather than breaking.
 
 Verified in Chromium at 1280×800 (an Echo Show 8's screen): the panes, the list's `⋯` menu, a
-recipe, and chef mode scrolled to its last line. Not yet tried on Silk itself.
+recipe, chef mode scrolled to its last line (its scale control 50px tall in Large, 24 in Normal),
+and switching sizes live in Settings. The detection is
+checked against sample Echo Show, Fire tablet and Fire TV user agents, not yet on a real Echo.
 
 ## What a load actually transfers
 

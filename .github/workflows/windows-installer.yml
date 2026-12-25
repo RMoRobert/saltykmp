@@ -11,11 +11,11 @@ jobs:
   msi:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # 21 matches gradle/gradle-daemon-jvm.properties. jpackage ships with the JDK, so nothing else
       # is needed for the app runtime itself.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -24,7 +24,11 @@ jobs:
       # fails with "Can not find WiX tools", uncomment this.
       # - run: choco install wixtoolset --version 3.14.1 -y
 
-      - uses: gradle/actions/setup-gradle@v4
+      # From v6 the default cache provider is a proprietary library with its own terms of use; `basic` is the
+      # open-source one, built on the ordinary GitHub Actions cache.
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       # composeApp applies the Android (KMP library) plugin, so configuring it needs the Android SDK.
       # windows-latest ships one and sets ANDROID_HOME, so no local.properties is required.
@@ -32,7 +36,7 @@ jobs:
         shell: bash
         run: ./gradlew :composeApp:packageReleaseMsi --no-daemon
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: salty-windows-msi
           path: composeApp/build/compose/binaries/main-release/msi/*.msi

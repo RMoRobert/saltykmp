@@ -129,7 +129,7 @@ class SaltyRecipeImporter(
         // is recognised even where it can't be decoded (desktop), and sync converts it where it can.
         if (thumbnail == null && SyncImagePreparer.detectContentType(bytes) == null) return
         val filename = "$recipeId.${imageExtension(bytes)}"
-        runCatching {
+        val _ = runCatching {
             saveImage(filename, bytes)
             localStore.setRecipeImage(recipeId, filename, thumbnail, now)
         }

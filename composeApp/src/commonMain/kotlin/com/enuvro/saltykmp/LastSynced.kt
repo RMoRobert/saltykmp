@@ -4,6 +4,7 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.format.MonthNames
 import kotlinx.datetime.format.Padding
 import kotlinx.datetime.format.char
@@ -45,7 +46,7 @@ internal object LastSyncedDescription {
     fun text(
         epochMillis: Long,
         nowMillis: Long = nowMillis(),
-        zone: TimeZone = TimeZone.currentSystemDefault(),
+        zone: TimeZone = TimeZoneContext.System.currentTimeZone(),
     ): String {
         val elapsed = nowMillis - epochMillis
 

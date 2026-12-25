@@ -123,7 +123,7 @@ class ImageStore(private val baseDir: Path, private val maxPixels: Long = DEFAUL
             return runCatching { Files.readAllBytes(thumbPath) }.getOrNull()
         }
         val thumb = makeThumbnail(Files.readAllBytes(src), maxDimension) ?: return null
-        runCatching {
+        val _ = runCatching {
             Files.createDirectories(thumbDir)
             Files.write(thumbPath, thumb)
         }
@@ -153,7 +153,7 @@ class ImageStore(private val baseDir: Path, private val maxPixels: Long = DEFAUL
     }
 
     private fun deleteThumb(filename: String) {
-        runCatching { Files.deleteIfExists(thumbPathFor(filename)) }
+        val _ = runCatching { Files.deleteIfExists(thumbPathFor(filename)) }
     }
 
     private fun resizeImage(bytes: ByteArray, extension: String, maxDimension: Int): ByteArray {

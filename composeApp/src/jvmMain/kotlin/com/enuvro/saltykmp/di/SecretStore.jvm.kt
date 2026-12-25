@@ -107,7 +107,7 @@ private class WindowsCredentialStore private constructor(private val lib: Advapi
             clear(key)
             return
         }
-        runCatching {
+        val _ = runCatching {
             val bytes = value.toByteArray(Charsets.UTF_16LE)
             // CRED_MAX_CREDENTIAL_BLOB_SIZE. A password this long is a caller bug, not a user action.
             require(bytes.size <= 2560) { "secret too large for Credential Manager" }
@@ -129,7 +129,7 @@ private class WindowsCredentialStore private constructor(private val lib: Advapi
     }
 
     override fun clear(key: String) {
-        runCatching { lib.CredDeleteW(WString(target(key)), CRED_TYPE_GENERIC, 0) }
+        val _ = runCatching { lib.CredDeleteW(WString(target(key)), CRED_TYPE_GENERIC, 0) }
     }
 
     private fun target(key: String) = "Salty:$key"

@@ -24,6 +24,7 @@ import {
 } from "@fluentui/react-components";
 import {
   Add20Regular,
+  Add24Regular,
   ArrowExit20Regular,
   ArrowLeft24Regular,
   BookOpen48Regular,
@@ -38,9 +39,11 @@ import {
   MoreHorizontal24Regular,
   PlayCircle20Regular,
   Subtract20Regular,
+  Subtract24Regular,
 } from "@fluentui/react-icons";
 
 import { imageUrl } from "../api";
+import { useDisplaySize } from "../display";
 import {
   SCALE_PRESETS,
   difficultyLabel,
@@ -100,6 +103,8 @@ const useStyles = makeStyles({
     width: "6.5rem",
     "& input": { textAlign: "center", fontWeight: tokens.fontWeightSemibold, minWidth: 0 },
   },
+  /* Chef mode on a large display: the box at Fluent's large size needs the room for its bigger text. */
+  scaleBoxLarge: { width: "8.5rem" },
   list: { listStyle: "none", margin: 0, padding: 0, lineHeight: tokens.lineHeightBase400 },
   item: { paddingBlock: "2px", display: "flex", gap: tokens.spacingHorizontalS },
   bullet: { color: tokens.colorNeutralForeground3 },
@@ -160,7 +165,13 @@ const useStyles = makeStyles({
  * isn't one, the box goes back to the scale it had: a half-typed "1/" must not blank every quantity
  * on the page while the second number is on its way. Escape abandons the typing the same way.
  */
-function ScaleControl({ styles, factor, onChange }) {
+function ScaleControl({ styles, factor, onChange, large = false }) {
+  // Large: Fluent's large size, with icons to match. Only chef mode on a large display asks for it,
+  // where the scale is changed by a finger at arm's length and the small control was the one thing
+  // on the page that stayed fiddly.
+  const size = large ? "large" : "small";
+  const DownIcon = large ? Subtract24Regular : Subtract20Regular;
+  const UpIcon = large ? Add24Regular : Add20Regular;
   const [typed, setTyped] = useState(null);
   const [open, setOpen] = useState(false);
   const shown = `${scaleLabel(factor)}×`;
@@ -180,17 +191,17 @@ function ScaleControl({ styles, factor, onChange }) {
       <Tooltip content="Scale down" relationship="label">
         <Button
           appearance="subtle"
-          size="small"
-          icon={<Subtract20Regular />}
+          size={size}
+          icon={<DownIcon />}
           disabled={down === null}
           onClick={() => onChange(down)}
         />
       </Tooltip>
       <Combobox
         freeform
-        size="small"
+        size={size}
         aria-label="Scale"
-        className={styles.scaleBox}
+        className={mergeClasses(styles.scaleBox, large && styles.scaleBoxLarge)}
         value={typed ?? shown}
         selectedOptions={preset ? [String(preset.value)] : []}
         onChange={(e) => setTyped(e.target.value)}
@@ -237,8 +248,8 @@ function ScaleControl({ styles, factor, onChange }) {
       <Tooltip content="Scale up" relationship="label">
         <Button
           appearance="subtle"
-          size="small"
-          icon={<Add20Regular />}
+          size={size}
+          icon={<UpIcon />}
           disabled={up === null}
           onClick={() => onChange(up)}
         />
@@ -283,6 +294,7 @@ export default function RecipeDetail({
 }) {
   const styles = useStyles();
   const [factor, setFactor] = useState(1);
+  const displaySize = useDisplaySize();
 
   // Fluent's type ramp is in rem, so enlarging the document leaves fixed-size headings looking
   // smaller than the body they head. Moving up the ramp keeps the hierarchy the right way round.
@@ -436,7 +448,12 @@ export default function RecipeDetail({
             <section className={sectionCls}>
               <div className={styles.sectionHead}>
                 <Heading as="h2">Ingredients</Heading>
-                <ScaleControl styles={styles} factor={factor} onChange={setFactor} />
+                <ScaleControl
+                  styles={styles}
+                  factor={factor}
+                  onChange={setFactor}
+                  large={chefMode && displaySize === "large"}
+                />
               </div>
               <ul className={listCls}>
                 {ingredients.map((row) => {

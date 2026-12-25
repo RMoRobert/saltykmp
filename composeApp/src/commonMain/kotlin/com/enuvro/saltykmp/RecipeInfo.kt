@@ -4,6 +4,7 @@ import com.enuvro.saltykmp.util.PreparedDates
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlinx.datetime.format.MonthNames
 import kotlinx.datetime.format.Padding
 import kotlinx.datetime.format.char
@@ -34,7 +35,7 @@ internal fun recipeInfoOf(
     created: String?,
     lastModified: String?,
     lastPrepared: String?,
-    zone: TimeZone = TimeZone.currentSystemDefault(),
+    zone: TimeZone = TimeZoneContext.System.currentTimeZone(),
 ): RecipeInfo = RecipeInfo(
     created = formatMoment(created, zone) ?: UNKNOWN_DATE,
     lastModified = formatMoment(lastModified, zone) ?: UNKNOWN_DATE,
@@ -43,7 +44,7 @@ internal fun recipeInfoOf(
 
 /** A stored timestamp as "Sep 11, 2026 at 1:41 PM" in [zone]; null when absent or unparseable. */
 @OptIn(ExperimentalTime::class)
-internal fun formatMoment(wire: String?, zone: TimeZone = TimeZone.currentSystemDefault()): String? {
+internal fun formatMoment(wire: String?, zone: TimeZone = TimeZoneContext.System.currentTimeZone()): String? {
     val instant = wire?.takeIf { it.isNotBlank() }?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return null
     val local = instant.toLocalDateTime(zone)
     return "${DATE_FORMAT.format(local.date)} at ${TIME_FORMAT.format(local.time)}"

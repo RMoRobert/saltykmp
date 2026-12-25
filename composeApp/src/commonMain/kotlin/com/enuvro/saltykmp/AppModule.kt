@@ -395,7 +395,9 @@ class AppModule {
     suspend fun sync(): SyncResult {
         val result = withSyncService { it.syncNow() }
         recordSyncSucceeded()
-        if (libraryFolder.isLinked()) runCatching { pushFolderExclusively() }
+        if (libraryFolder.isLinked()) {
+            val _ = runCatching { pushFolderExclusively() }
+        }
         return result
     }
 
@@ -403,7 +405,9 @@ class AppModule {
     suspend fun forceFullResync(): SyncResult {
         val result = withSyncService { it.pullEverythingFromServer() }
         recordSyncSucceeded()
-        if (libraryFolder.isLinked()) runCatching { pushFolderExclusively() }
+        if (libraryFolder.isLinked()) {
+            val _ = runCatching { pushFolderExclusively() }
+        }
         return result
     }
 

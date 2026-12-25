@@ -38,6 +38,7 @@ import {
 } from "@fluentui/react-icons";
 
 import { SALTY, api } from "../api";
+import { autoDisplaySize, getDisplayPref, setDisplayPref } from "../display";
 import PasswordInput from "./PasswordInput";
 import { wakeLockSupported } from "../hooks";
 import { LIST_STYLES, relativeDate, uuidv7, wireNow } from "../model";
@@ -322,6 +323,9 @@ export function PreferencesDialog({
   // Secure-context only, so a Salty reached over plain http on the LAN -- a normal way to run this
   // -- does not have it at all. Better said out loud than offered as a switch that does nothing.
   const wakeLock = wakeLockSupported();
+  // Kept here rather than in App: it is applied to <html> directly, so nothing else re-renders on it.
+  const [displayPref, setDisplayPrefState] = useState(getDisplayPref);
+  const autoSize = autoDisplaySize();
 
   return (
     <Dialog open={open} onOpenChange={(_, d) => !d.open && onClose()}>
@@ -361,6 +365,37 @@ export function PreferencesDialog({
                     }}
                   />
                 ))}
+              </RadioGroup>
+
+              {/* Applied as it is chosen, like the list style, so the dialog itself grows or
+                  shrinks and the choice can be judged on the spot. Auto says what it picked, so
+                  a wrong guess is visible rather than a mystery. */}
+              <Subtitle2 as="h3">Display size</Subtitle2>
+              <RadioGroup
+                aria-label="Display size"
+                value={displayPref}
+                onChange={(_, d) => {
+                  setDisplayPref(d.value);
+                  setDisplayPrefState(d.value);
+                }}
+              >
+                <Radio
+                  value="auto"
+                  label={{
+                    children: (
+                      <>
+                        <div>Automatic</div>
+                        <div className={styles.radioHint}>
+                          {autoSize === "large"
+                            ? "This device was auto-detected for Large."
+                            : "This device was auto-detected as Normal."}
+                        </div>
+                      </>
+                    ),
+                  }}
+                />
+                <Radio value="normal" label="Normal" />
+                <Radio value="large" label="Large" />
               </RadioGroup>
 
               <Subtitle2 as="h3">Chef mode</Subtitle2>

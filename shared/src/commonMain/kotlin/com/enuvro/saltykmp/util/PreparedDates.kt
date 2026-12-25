@@ -2,6 +2,8 @@ package com.enuvro.saltykmp.util
 
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
+import kotlinx.datetime.TransitionHandler
 import kotlinx.datetime.number
 import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
@@ -28,11 +30,12 @@ object PreparedDates {
      * reading it in local time would slide the day for offsets past ±12h.
      */
     @OptIn(ExperimentalTime::class)
-    fun pickerMillisToWire(utcMillis: Long, zone: TimeZone = TimeZone.currentSystemDefault()): String {
+    fun pickerMillisToWire(utcMillis: Long, zone: TimeZone = TimeZoneContext.System.currentTimeZone()): String {
         val day = Instant.fromEpochMilliseconds(utcMillis).toLocalDateTime(TimeZone.UTC).date
         // wireIso, not Instant.toString(): noon has a zero fraction by construction, and toString()
         // drops a zero fraction entirely — so every stamp this minted was 19 chars, not the wire's 23.
-        return wireIso(LocalDateTime(day.year, day.month, day.day, 12, 0, 0).toInstant(zone))
+        val noon = LocalDateTime(day.year, day.month, day.day, 12, 0, 0)
+        return wireIso(noon.toInstant(zone, TransitionHandler.USE_OFFSET_BEFORE))
     }
 
     /**
@@ -40,7 +43,7 @@ object PreparedDates {
      * picker. Null when there's no date or it can't be parsed.
      */
     @OptIn(ExperimentalTime::class)
-    fun wireToPickerMillis(wire: String?, zone: TimeZone = TimeZone.currentSystemDefault()): Long? {
+    fun wireToPickerMillis(wire: String?, zone: TimeZone = TimeZoneContext.System.currentTimeZone()): Long? {
         val day = localDateOf(wire, zone) ?: return null
         return LocalDateTime(day.first, day.second, day.third, 0, 0, 0)
             .toInstant(TimeZone.UTC)
@@ -49,7 +52,7 @@ object PreparedDates {
 
     /** The current year in the viewer's zone — for capping a "past dates only" picker. */
     @OptIn(ExperimentalTime::class)
-    fun currentLocalYear(zone: TimeZone = TimeZone.currentSystemDefault()): Int =
+    fun currentLocalYear(zone: TimeZone = TimeZoneContext.System.currentTimeZone()): Int =
         kotlin.time.Clock.System.now().toLocalDateTime(zone).year
 
     /** "Now" as epoch millis — for capping a "past dates only" picker without pulling kotlin.time into
@@ -58,7 +61,7 @@ object PreparedDates {
     fun nowEpochMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()
 
     /** Short display form ("Aug 14, 2026") in the viewer's local time, or null when never prepared. */
-    fun formatForDisplay(wire: String?, zone: TimeZone = TimeZone.currentSystemDefault()): String? =
+    fun formatForDisplay(wire: String?, zone: TimeZone = TimeZoneContext.System.currentTimeZone()): String? =
         localDateOf(wire, zone)?.let { (year, month, day) ->
             "${MONTH_ABBREVIATIONS[month - 1]} $day, $year"
         }

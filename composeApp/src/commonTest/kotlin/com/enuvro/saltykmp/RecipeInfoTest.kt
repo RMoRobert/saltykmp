@@ -1,6 +1,7 @@
 package com.enuvro.saltykmp
 
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -8,7 +9,7 @@ import kotlin.test.assertNull
 /** What Get Info puts on its three lines. Stored timestamps are UTC; the viewer's zone decides. */
 class RecipeInfoTest {
 
-    private val chicago = TimeZone.of("America/Chicago")
+    private val chicago = TimeZoneContext.System.get("America/Chicago")
 
     @Test
     fun momentsAreShownAsADateAndTimeInTheViewersZone() {

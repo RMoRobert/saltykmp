@@ -639,7 +639,7 @@ fun App(commands: AppCommands? = null) {
                     confirmButton = {
                         TextButton(onClick = {
                             scope.launch {
-                                runCatching { module.resolveConflictKeepingFolder() }
+                                val _ = runCatching { module.resolveConflictKeepingFolder() }
                                 startupPhase = StartupPhase.Ready
                             }
                         }) { Text("Use folder’s copy") }
@@ -647,7 +647,7 @@ fun App(commands: AppCommands? = null) {
                     dismissButton = {
                         TextButton(onClick = {
                             scope.launch {
-                                runCatching { module.resolveConflictKeepingLocal() }
+                                val _ = runCatching { module.resolveConflictKeepingLocal() }
                                 startupPhase = StartupPhase.Ready
                             }
                         }) { Text("Keep this device’s") }

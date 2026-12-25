@@ -1,6 +1,7 @@
 package com.enuvro.saltykmp.util
 
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.TimeZoneContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -17,8 +18,8 @@ import kotlin.test.assertNull
 class PreparedDatesTest {
 
     private val utc = TimeZone.UTC
-    private val westOfUtc = TimeZone.of("America/Los_Angeles") // UTC-7/-8
-    private val eastOfUtc = TimeZone.of("Pacific/Kiritimati")  // UTC+14, the extreme case
+    private val westOfUtc = TimeZoneContext.System.get("America/Los_Angeles") // UTC-7/-8
+    private val eastOfUtc = TimeZoneContext.System.get("Pacific/Kiritimati")  // UTC+14, the extreme case
 
     /** Picker reports UTC midnight; the stored instant must land on local noon of that same calendar day. */
     @Test

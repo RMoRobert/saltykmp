@@ -41,7 +41,7 @@ internal suspend fun shareStagedExport(
 
 /** Best-effort: a cache we can't tidy is not a reason to fail the export the user asked for. */
 private suspend fun pruneStagedExports(dir: PlatformFile) {
-    runCatching {
+    val _ = runCatching {
         dir.list()
             .sortedByDescending { it.lastModified().toEpochMilliseconds() }
             .drop(KEEP_RECENT_EXPORTS)
