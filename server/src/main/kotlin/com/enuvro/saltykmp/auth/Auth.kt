@@ -125,14 +125,18 @@ fun Route.authRoutes(
     deviceTokens: DeviceTokenService,
     throttle: LoginThrottle,
     accountLockout: AccountLockout,
+    ipLimit: LoginIpLimit,
 ) {
     post("/api/auth/login") {
         val req = call.receive<AuthRequest>()
         val ip = call.request.origin.remoteHost
-        // Both throttles are checked before the bcrypt verify, so a locked-out flood is cheap to reject:
+        // All three limits are checked before the bcrypt verify, so a locked-out flood is cheap to reject:
         // the per-IP throttle stops a single hammering source; the per-username lockout stops a slow
-        // distributed attack spread across many IPs.
-        val retryAfter = throttle.retryAfterSeconds(ip, req.username) ?: accountLockout.retryAfterSeconds(req.username)
+        // distributed attack spread across many IPs; the per-address limit stops one source cycling
+        // through usernames. That last one counts the attempt, so it goes last.
+        val retryAfter = throttle.retryAfterSeconds(ip, req.username)
+            ?: accountLockout.retryAfterSeconds(req.username)
+            ?: ipLimit.tryAcquire(ip)
         if (retryAfter != null) {
             call.response.headers.append(io.ktor.http.HttpHeaders.RetryAfter, retryAfter.toString())
             call.respond(HttpStatusCode.TooManyRequests, mapOf("error" to "Too many login attempts. Try again later."))
@@ -149,6 +153,7 @@ fun Route.authRoutes(
         }
         throttle.recordSuccess(ip, req.username)
         accountLockout.recordSuccess(req.username)
+        ipLimit.refund(ip)
 
         // Enrolment rides on the login the client already performs, and is now the ONLY thing this
         // endpoint is for: sign in once with the password, leave holding a sync token.

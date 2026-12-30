@@ -346,24 +346,30 @@ class IdSafetyTest {
         server.start(wait = false)
         try {
             val port = runBlocking { server.engine.resolvedConnectors().first().port }
-            val body = """{"username":"alice","password":"alicepassword","deviceId":"d"}"""
-            val request = buildString {
-                append("POST /api/auth/login HTTP/1.1\r\n")
-                append("Host: localhost\r\n")
-                append("Content-Type: application/json\r\n")
-                append("Transfer-Encoding: chunked\r\n")
-                append("Connection: close\r\n\r\n")
-                append(Integer.toHexString(body.length)).append("\r\n").append(body).append("\r\n")
-                append("0\r\n\r\n")
-            }
-            Socket("127.0.0.1", port).use { socket ->
-                socket.getOutputStream().write(request.toByteArray())
-                socket.getOutputStream().flush()
-                val status = socket.getInputStream().bufferedReader().readLine()
-                assertTrue(
-                    status.contains("411"),
-                    "a body of undeclared length is refused, not read: $status",
-                )
+            // Multipart too: only the image upload is exempt, and /login would parse this as its form.
+            val cases = listOf(
+                Triple("/api/auth/login", "application/json", """{"username":"alice","password":"alicepassword","deviceId":"d"}"""),
+                Triple("/login", "multipart/form-data; boundary=b", "--b--\r\n"),
+            )
+            for ((path, type, body) in cases) {
+                val request = buildString {
+                    append("POST $path HTTP/1.1\r\n")
+                    append("Host: localhost\r\n")
+                    append("Content-Type: $type\r\n")
+                    append("Transfer-Encoding: chunked\r\n")
+                    append("Connection: close\r\n\r\n")
+                    append(Integer.toHexString(body.length)).append("\r\n").append(body).append("\r\n")
+                    append("0\r\n\r\n")
+                }
+                Socket("127.0.0.1", port).use { socket ->
+                    socket.getOutputStream().write(request.toByteArray())
+                    socket.getOutputStream().flush()
+                    val status = socket.getInputStream().bufferedReader().readLine()
+                    assertTrue(
+                        status.contains("411"),
+                        "a body of undeclared length is refused, not read: $path $status",
+                    )
+                }
             }
         } finally {
             server.stop(0, 0)

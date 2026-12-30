@@ -161,7 +161,12 @@ object RecipeRepository {
      * holds `<id>.jpg`. Honouring such a name pointed the row at a file that doesn't exist and — via
      * the route's `deleteOrphanedImage` — deleted the real one. Names this server can't serve are now
      * ignored, leaving the stored image untouched; the dedicated `/image` endpoints own that column.
-     * Defaults to accepting everything, so tests and non-HTTP callers are unaffected.
+     *
+     * Nor is a name belonging to a DIFFERENT recipe, stored or not: images are always `<recipeId>.<ext>`,
+     * and a row pointing at someone else's file would have that file deleted along with this recipe's
+     * image -- across accounts, since the store itself knows nothing of owners.
+     *
+     * [imageIsStored] defaults to accepting everything, so tests and non-HTTP callers are unaffected.
      */
     suspend fun upsert(
         userId: String,
@@ -188,8 +193,10 @@ object RecipeRepository {
             val incomingImageDate = WireDate.parse(recipe.lastModifiedImageDate)
             val existingImageDate = existing?.get(Recipes.lastModifiedImageDate)
             // A null filename is honoured (that is how an image REMOVAL riding a body upload propagates);
-            // a name we don't hold is not — see the note on [imageIsStored].
-            val incomingImageIsUsable = recipe.imageFilename?.let(imageIsStored) ?: true
+            // a name we don't hold, or that is another recipe's, is not — see the note on [imageIsStored].
+            val incomingImageIsUsable = recipe.imageFilename
+                ?.let { it.substringBeforeLast('.', "") == recipe.id && imageIsStored(it) }
+                ?: true
             val takeIncomingImage = incomingImageIsUsable && (
                 existing == null ||
                     (incomingImageDate != null && (existingImageDate == null || !incomingImageDate.isBefore(existingImageDate)))

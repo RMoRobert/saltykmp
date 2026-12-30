@@ -1,6 +1,7 @@
 package com.enuvro.saltykmp
 
 import com.enuvro.saltykmp.auth.AccountLockout
+import com.enuvro.saltykmp.auth.LoginIpLimit
 import com.enuvro.saltykmp.auth.LoginThrottle
 import com.enuvro.saltykmp.auth.authRoutes
 import com.enuvro.saltykmp.auth.DeviceTokenService
@@ -29,6 +30,7 @@ import com.github.mustachejava.DefaultMustacheFactory
 import io.ktor.http.CacheControl
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.content.CachingOptions
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
@@ -55,6 +57,8 @@ import io.ktor.server.plugins.forwardedheaders.XForwardedHeaders
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.contentType
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.path
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondRedirect
@@ -68,11 +72,14 @@ import kotlinx.coroutines.runBlocking
 import java.nio.file.Paths
 
 /**
- * Max size of a non-multipart request body. Recipe/library payloads are plain JSON text and stay well under
- * this; the recipe-image upload is multipart and exempt (it enforces its own larger, streamed cap). Keeps an
- * unbounded body — including on the unauthenticated login endpoints — from exhausting memory.
+ * Max size of a request body. Recipe/library payloads are plain JSON text and stay well under this; only the
+ * recipe-image upload is exempt (it enforces its own larger, streamed cap). Keeps an unbounded body —
+ * including on the unauthenticated login endpoints — from exhausting memory.
  */
 private const val MAX_REQUEST_BODY_BYTES = 2L * 1024 * 1024
+
+/** The one route allowed past [MAX_REQUEST_BODY_BYTES]: `POST /api/recipes/{id}/image`. */
+private val IMAGE_UPLOAD_PATH = Regex("^/api/recipes/[^/]+/image$")
 
 fun main() {
     val port = (System.getenv("PORT") ?: "8080").toInt()
@@ -247,6 +254,7 @@ fun Application.installSalty(
     trustProxy: Boolean = false,
     maxRequestBodyBytes: Long = MAX_REQUEST_BODY_BYTES,
     accountLockout: AccountLockout = AccountLockout(),
+    loginIpLimit: LoginIpLimit = LoginIpLimit(),
     // Which hosts the web importer may fetch. Only a test ever passes anything else; see AddressPolicy.
     importAddressPolicy: AddressPolicy = ::addressRefusal,
 ) {
@@ -379,14 +387,18 @@ fun Application.installSalty(
     }
 
     // Reject oversized request bodies before any handler (including the unauthenticated login endpoints)
-    // reads them into memory — an unbounded body is otherwise a trivial memory-exhaustion DoS. Multipart
-    // requests are exempt here: the only one is the recipe-image upload, which streams with its own,
-    // larger cap (see MAX_IMAGE_UPLOAD_BYTES in RecipeRoutes). Guards the declared Content-Length, matching
+    // reads them into memory — an unbounded body is otherwise a trivial memory-exhaustion DoS. The
+    // recipe-image upload is exempt: it streams with its own, larger cap (see MAX_IMAGE_UPLOAD_BYTES in
+    // RecipeRoutes) and needs a sign-in. The exemption names that route rather than trusting any multipart
+    // Content-Type, because `/login` reads its form with receiveParameters, which parses multipart too --
+    // so the header alone used to buy an anonymous caller an unlimited body. Guards the declared Content-Length, matching
     // how the image endpoint pre-checks length.
     intercept(ApplicationCallPipeline.Plugins) {
-        val isMultipart = call.request.contentType().match(ContentType.MultiPart.FormData)
+        val isImageUpload = call.request.httpMethod == HttpMethod.Post &&
+            IMAGE_UPLOAD_PATH.matches(call.request.path()) &&
+            call.request.contentType().match(ContentType.MultiPart.FormData)
         val declaredLength = call.request.headers[HttpHeaders.ContentLength]?.toLongOrNull()
-        if (!isMultipart && declaredLength != null && declaredLength > maxRequestBodyBytes) {
+        if (!isImageUpload && declaredLength != null && declaredLength > maxRequestBodyBytes) {
             call.respond(HttpStatusCode.PayloadTooLarge, mapOf("error" to "Request body too large"))
             return@intercept finish()
         }
@@ -394,10 +406,10 @@ fun Application.installSalty(
         // read the whole thing into memory -- on `/api/auth/login` too, which needs no credentials to
         // reach. Every Salty client sends a JSON body of known size (a bodyless POST simply has no
         // Transfer-Encoding), so demanding a length here costs nothing real and closes the hole. The
-        // one streamed upload is multipart, and it bounds its own read; see MAX_IMAGE_UPLOAD_BYTES.
+        // one streamed upload is the image, and it bounds its own read; see MAX_IMAGE_UPLOAD_BYTES.
         val chunked = call.request.headers[HttpHeaders.TransferEncoding]
             ?.contains("chunked", ignoreCase = true) == true
-        if (!isMultipart && chunked && declaredLength == null) {
+        if (!isImageUpload && chunked && declaredLength == null) {
             call.respond(HttpStatusCode.LengthRequired, mapOf("error" to "A request body must declare its length"))
             return@intercept finish()
         }
@@ -410,12 +422,12 @@ fun Application.installSalty(
         // The pages link the PNG icons from <head>; this is for the clients that never read the
         // HTML and only ever probe the site root — feed readers, bookmark tools, older browsers.
         get("/favicon.ico") { call.respondBytes(faviconIco, ContentType.Image.XIcon) }
-        authRoutes(deviceTokens, loginThrottle, accountLockout)
+        authRoutes(deviceTokens, loginThrottle, accountLockout, loginIpLimit)
         recipeRoutes(imageStore)
         recipeImportRoutes(importAddressPolicy)
         libraryRoutes()
         shoppingListRoutes()
-        webRoutes(loginThrottle, accountLockout)
+        webRoutes(loginThrottle, accountLockout, loginIpLimit)
         accountRoutes(imageStore, accountLockout)
         appRoutes()
     }

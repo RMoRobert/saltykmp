@@ -1,6 +1,7 @@
 package com.enuvro.saltykmp.web
 
 import com.enuvro.saltykmp.auth.AccountLockout
+import com.enuvro.saltykmp.auth.LoginIpLimit
 import com.enuvro.saltykmp.auth.LoginThrottle
 import com.enuvro.saltykmp.db.UserRepository
 import io.ktor.server.auth.authenticate
@@ -51,7 +52,7 @@ private fun newCsrfToken(): String {
 /**
  * Sign-in and sign-out (session-cookie auth): the front door for the app at `/app`.
  */
-fun Route.webRoutes(throttle: LoginThrottle, accountLockout: AccountLockout) {
+fun Route.webRoutes(throttle: LoginThrottle, accountLockout: AccountLockout, ipLimit: LoginIpLimit) {
     get("/login") {
         val error = call.request.queryParameters["error"] != null
         call.respond(MustacheContent("login.mustache", loginModel(error)))
@@ -60,9 +61,13 @@ fun Route.webRoutes(throttle: LoginThrottle, accountLockout: AccountLockout) {
         val params = call.receiveParameters()
         val username = params["username"].orEmpty()
         val ip = call.request.origin.remoteHost
-        // Per-IP throttle (single hammering source) + per-username lockout (slow distributed attack), both
-        // checked before the bcrypt verify.
-        if (throttle.retryAfterSeconds(ip, username) != null || accountLockout.retryAfterSeconds(username) != null) {
+        // Per-IP throttle (single hammering source) + per-username lockout (slow distributed attack) +
+        // per-address limit (one source cycling usernames), all checked before the bcrypt verify. The last
+        // one counts the attempt, so it goes last.
+        if (throttle.retryAfterSeconds(ip, username) != null ||
+            accountLockout.retryAfterSeconds(username) != null ||
+            ipLimit.tryAcquire(ip) != null
+        ) {
             call.respondRedirect("/login?error=1")
             return@post
         }
@@ -72,6 +77,7 @@ fun Route.webRoutes(throttle: LoginThrottle, accountLockout: AccountLockout) {
         if (UserRepository.verifyCredential(user, params["password"].orEmpty()) && user != null) {
             throttle.recordSuccess(ip, username)
             accountLockout.recordSuccess(username)
+            ipLimit.refund(ip)
             // Mint a fresh CSRF token per session and store it in the (signed) session cookie.
             call.sessions.set(UserSession(user.id, user.username, user.isAdmin, newCsrfToken(),
                                           issuedAt = Instant.now().epochSecond))

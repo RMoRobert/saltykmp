@@ -20,6 +20,7 @@ import com.enuvro.saltykmp.db.ShoppingLists
 import com.enuvro.saltykmp.db.model.ShoppingListListContents
 import com.enuvro.saltykmp.auth.AccountLockout
 import com.enuvro.saltykmp.auth.CSRF_HEADER
+import com.enuvro.saltykmp.auth.LoginIpLimit
 import com.enuvro.saltykmp.db.Categories
 import com.enuvro.saltykmp.db.Courses
 import com.enuvro.saltykmp.db.DatabaseFactory
@@ -1338,6 +1339,68 @@ class SaltyServerTest {
             ) { bearerAuth(token) }
             assertEquals(HttpStatusCode.OK, resp.status)
         }
+    }
+
+    @Test
+    fun multipartIsNotExemptFromTheBodyLimitAnywhereElse() = testApplication {
+        // /login parses multipart as readily as urlencoded, so the Content-Type alone must buy nothing.
+        application { installSalty(imageStore, maxRequestBodyBytes = 64) }
+        val client = createClient { followRedirects = false }
+        val body = formData { append("username", "a".repeat(500)); append("password", "pw") }
+        for (url in listOf("/login", "/api/auth/login", "/api/recipes", "/api/recipes/x/image/more")) {
+            assertEquals(HttpStatusCode.PayloadTooLarge, client.submitFormWithBinaryData(url, body).status, url)
+        }
+    }
+
+    @Test
+    fun oneAddressCyclingUsernamesIsRefusedOnBothLogins() = testApplication {
+        application {
+            installSalty(imageStore, trustProxy = true, loginIpLimit = LoginIpLimit(maxAttempts = 3))
+        }
+        val client = jsonClient()
+        suspend fun attempt(ip: String, username: String, password: String) = client.post("/api/auth/login") {
+            header(HttpHeaders.XForwardedFor, ip)
+            contentType(ContentType.Application.Json)
+            setBody(AuthRequest(username, password, deviceId = "ip-limit-device"))
+        }
+        // Successful sign-ins are not counted, however many there are.
+        repeat(5) { assertEquals(HttpStatusCode.OK, attempt("203.0.113.1", "tester", "pw").status) }
+        repeat(3) { assertEquals(HttpStatusCode.Unauthorized, attempt("203.0.113.1", "ghost$it", "x").status) }
+
+        val refused = attempt("203.0.113.1", "tester", "pw")
+        assertEquals(HttpStatusCode.TooManyRequests, refused.status)
+        assertNotNull(refused.headers[HttpHeaders.RetryAfter])
+        // The web form shares the count: right password, still sent back to the login page.
+        val web = createClient { followRedirects = false }
+        val form = web.submitForm("/login", parameters { append("username", "tester"); append("password", "pw") }) {
+            header(HttpHeaders.XForwardedFor, "203.0.113.1")
+        }
+        assertEquals("/login?error=1", form.headers[HttpHeaders.Location])
+
+        assertEquals(HttpStatusCode.OK, attempt("203.0.113.2", "tester", "pw").status)
+    }
+
+    @Test
+    fun aRecipeCannotClaimAnotherRecipesImage() = testApplication {
+        application { installSalty(imageStore) }
+        val client = jsonClient()
+        val token = login(client)
+        val uid = testerId()
+        // Another account's photo, on disk under its own recipe id.
+        val theirs = imageStore.store("theirs", renderPng(40, 40))
+
+        val claim = recipe("mine", "Mine", "2026-06-01T00:00:00.000Z")
+            .copy(imageFilename = theirs, lastModifiedImageDate = "2026-06-01T00:00:00.000Z")
+        post(client, token, claim)
+        assertNull(RecipeRepository.imageFilename(uid, "mine"))
+        client.put("/api/recipes/mine") {
+            bearerAuth(token); contentType(ContentType.Application.Json)
+            setBody(claim.copy(lastModifiedImageDate = "2026-06-02T00:00:00.000Z"))
+        }
+        assertNull(RecipeRepository.imageFilename(uid, "mine"))
+
+        client.delete("/api/recipes/mine/image") { bearerAuth(token) }
+        assertTrue(imageStore.exists(theirs), "the other recipe's file must survive")
     }
 
     private fun renderPng(width: Int, height: Int): ByteArray {

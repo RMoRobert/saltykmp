@@ -109,9 +109,10 @@ only alongside the loopback binding.**
 
 Untold, every request looks like it came from `127.0.0.1`, which costs two things:
 
-- the per-IP login throttle keys on client IP **and** username, so that someone hammering one
+- the login throttle keys on client IP **and** username, so that someone hammering one
   account cannot lock out the real owner signing in from somewhere else. With one IP standing in
-  for the whole internet, that protection is gone. (The account-wide lockout below still applies.)
+  for the whole internet, that protection is gone. (The account-wide lockout below still applies.) Worse, the
+  per-address limit then counts everyone together, so one attacker can block sign-in for all.
 - `SALTY_SECURE_COOKIES` defaults to whatever `SALTY_TRUST_PROXY` is, so the session cookie is not
   marked `Secure` either. The one variable fixes both.
 
@@ -126,12 +127,13 @@ the configured user account. First sync uploads (and downloads) everything.
 
 ## Locked-out accounts
 
-Two layers guard the login endpoints, and they exist because neither one alone is enough.
+Three layers guard the login endpoints, and they exist because no one of them alone is enough.
 
 | | Keyed by | Trips at | Locks for |
 | --- | --- | --- | --- |
 | `LoginThrottle` | client IP **+** username | 10 failures | 15 minutes |
 | `AccountLockout` | username only | 50 failures | 1 hour |
+| `LoginIpLimit` | client IP only (IPv6: the /64) | 30 failures in 15 minutes | the rest of those 15 minutes |
 
 The per-IP throttle is the one that catches ordinary hammering, and it includes the IP so that an
 attacker guessing at your username cannot lock *you* out — you are signing in from somewhere else,
@@ -143,7 +145,18 @@ oversight. The cost is the obvious one: 50 failures against your username locks 
 up to an hour, no matter where you are signing in from. The threshold is set well above what typos
 reach, and both counters are cleared by a successful login.
 
-**Recovering a locked account: restart the server.** Both counters are in memory, so
+`LoginIpLimit` covers what the other two miss because both include the username: one source trying a
+different username every time. Each such attempt costs a bcrypt verify, so without it a single client
+could keep the CPU busy without ever being refused. A successful login doesn't count towards it, but
+doesn't clear it either.
+
+**It relies on the app seeing real client addresses.** If every request appears to come from the
+proxy, 30 failures from anyone block sign-in for everyone until the window ends (existing sessions and
+enrolled devices keep working). That means `SALTY_TRUST_PROXY` as described above, and, if you put
+Cloudflare or another CDN in front of NGINX, restoring the visitor's address there with NGINX's
+`set_real_ip_from` (Cloudflare's published ranges) and `real_ip_header CF-Connecting-IP`.
+
+**Recovering a locked account: restart the server.** All the counters are in memory, so
 `docker compose restart server` clears every lockout. That is deliberate — the alternative is an
 unlock endpoint, which is a remote thing an attacker can also reach, and this way recovery requires
 host access. Note that an admin *password reset* does not clear a lock on its own: until the window
